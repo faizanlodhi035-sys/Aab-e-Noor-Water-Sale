@@ -20,6 +20,8 @@ const items = [
   { to: '/customers', label: 'Customers', icon: Users },
   { to: '/orders', label: 'Orders', icon: ShoppingCart },
   { to: '/products', label: 'Products', icon: Box },
+  { to: '/purchases', label: 'Purchase', icon: ShoppingCart },
+  { to: '/suppliers', label: 'Suppliers', icon: Users },
   { to: '/inventory', label: 'Inventory', icon: Boxes },
   { to: '/expenses', label: 'Expenses', icon: Receipt },
   { to: '/reports', label: 'Reports', icon: FileText },

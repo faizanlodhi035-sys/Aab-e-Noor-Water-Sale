@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\SalesmanController;
+use App\Http\Controllers\Api\SupplierController;
+use App\Http\Controllers\Api\PurchaseController;
 
 
 /*
@@ -156,6 +158,42 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:admin')->group(function () {
 
         Route::apiResource('expenses', ExpenseController::class);
+
+    });
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | SUPPLIERS
+    |--------------------------------------------------------------------------
+    |
+    | Admin only
+    |
+    */
+
+    Route::middleware('role:admin')->group(function () {
+
+        Route::apiResource('suppliers', SupplierController::class);
+
+    });
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | PURCHASES
+    |--------------------------------------------------------------------------
+    |
+    | Admin only
+    |
+    */
+
+    Route::middleware('role:admin')->group(function () {
+
+        Route::get('purchases', [PurchaseController::class, 'index']);
+        Route::get('purchases/{purchase}', [PurchaseController::class, 'show']);
+        Route::post('purchases', [PurchaseController::class, 'store']);
+        Route::put('purchases/{purchase}', [PurchaseController::class, 'update']);
+        Route::post('purchases/{purchase}/cancel', [PurchaseController::class, 'cancel']);
 
     });
 

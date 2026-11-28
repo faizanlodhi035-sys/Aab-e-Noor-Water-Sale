@@ -15,6 +15,8 @@ import Expenses from './pages/Expenses'
 import Profile from './pages/Profile'
 import Settings from './pages/Settings'
 import Help from './pages/Help'
+import Purchases from './pages/Purchases'
+import Suppliers from './pages/Suppliers'
 
 import AppLayout from './components/layout/AppLayout'
 import { AuthContext } from './contexts/AuthContext'
@@ -214,6 +216,27 @@ export default function App() {
           <Route
             path="help"
             element={<Help />}
+          />
+
+
+          {/* Suppliers - Admin Only */}
+          <Route
+            path="suppliers"
+            element={
+              <RoleRoute roles={['admin']}>
+                <Suppliers />
+              </RoleRoute>
+            }
+          />
+
+          {/* Purchases - Admin Only */}
+          <Route
+            path="purchases"
+            element={
+              <RoleRoute roles={['admin']}>
+                <Purchases />
+              </RoleRoute>
+            }
           />
 
         </Route>
