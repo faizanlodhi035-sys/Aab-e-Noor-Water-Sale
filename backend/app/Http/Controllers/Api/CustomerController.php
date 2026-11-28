@@ -9,16 +9,35 @@ use Illuminate\Http\JsonResponse;
 
 class CustomerController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $customers = Customer::orderBy('name')->get();
+        $user = $request->user();
+        $query = Customer::query()->orderBy('name');
 
-        return response()->json($customers);
+        if ($user && $user->role === 'salesman') {
+            if (! $user->salesman_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salesman profile is not linked.',
+                ], 403);
+            }
+
+            $query->where('assigned_salesman_id', $user->salesman_id);
+        }
+
+        return response()->json($query->get());
     }
 
-    public function show($id): JsonResponse
+    public function show(Request $request, $id): JsonResponse
     {
+        $user = $request->user();
         $customer = Customer::findOrFail($id);
+
+        if ($user && $user->role === 'salesman') {
+            if (! $user->salesman_id || (int) $customer->assigned_salesman_id !== (int) $user->salesman_id) {
+                abort(403, 'This customer is not assigned to you.');
+            }
+        }
 
         return response()->json($customer);
     }
@@ -39,6 +58,18 @@ class CustomerController extends Controller
             'photo' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:5120',
         ]);
 
+        $user = $request->user();
+
+        if ($user && $user->role === 'salesman') {
+            if (! $user->salesman_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salesman profile is not linked.',
+                ], 403);
+            }
+            $data['assigned_salesman_id'] = $user->salesman_id;
+        }
+
         if ($request->hasFile('photo')) {
             $data['photo'] = $request
                 ->file('photo')
@@ -53,6 +84,13 @@ class CustomerController extends Controller
     public function update(Request $request, $id): JsonResponse
     {
         $customer = Customer::findOrFail($id);
+        $user = $request->user();
+
+        if ($user && $user->role === 'salesman') {
+            if (! $user->salesman_id || (int) $customer->assigned_salesman_id !== (int) $user->salesman_id) {
+                abort(403, 'This customer is not assigned to you.');
+            }
+        }
 
         $data = $request->validate([
             'customer_code' => 'nullable|string|unique:customers,customer_code,' . $customer->id,
@@ -79,8 +117,13 @@ class CustomerController extends Controller
         return response()->json($customer);
     }
 
-    public function destroy($id): JsonResponse
+    public function destroy(Request $request, $id): JsonResponse
     {
+        $user = $request->user();
+        if (! $user || $user->role !== 'admin') {
+            abort(403, 'Only admins can delete customers.');
+        }
+
         $customer = Customer::findOrFail($id);
 
         $customer->delete();

@@ -84,6 +84,14 @@ class OrderController extends Controller
                 ], 403);
             }
 
+            $customer = Customer::find($data['customer_id']);
+            if (! $customer || (int) $customer->assigned_salesman_id !== (int) $user->salesman_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This customer is not assigned to you.',
+                ], 403);
+            }
+
             $data['salesman_id'] = $user->salesman_id;
         }
 

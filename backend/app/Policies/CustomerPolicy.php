@@ -10,7 +10,7 @@ class CustomerPolicy
     public function view(User $user, Customer $customer)
     {
         if ($user->role === 'admin') return true;
-        return $customer->assigned_salesman_id === $user->id;
+        return $user->salesman_id && (int) $customer->assigned_salesman_id === (int) $user->salesman_id;
     }
 
     public function create(User $user)
@@ -21,7 +21,7 @@ class CustomerPolicy
     public function update(User $user, Customer $customer)
     {
         if ($user->role === 'admin') return true;
-        return $customer->assigned_salesman_id === $user->id;
+        return $user->salesman_id && (int) $customer->assigned_salesman_id === (int) $user->salesman_id;
     }
 
     public function delete(User $user, Customer $customer)

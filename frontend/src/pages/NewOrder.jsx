@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { getData, setData } from '../services/storage'
+import { apiRequest, getCustomers } from '../api/api'
 import Input from '../components/common/Input'
 import Button from '../components/common/Button'
 import { subtotal, totalItems } from '../utils/calculations'
@@ -7,8 +7,8 @@ import { adjustProductStock } from '../services/inventory'
 import { addPayment } from '../services/payments'
 
 export default function NewOrder() {
-  const products = (getData('purifly_products') || []).filter((p) => p.isActive !== false)
-  const customers = getData('purifly_customers') || []
+  const [customers, setCustomers] = useState([])
+  const [products, setProducts] = useState([])
   const [selectedCustomer, setSelectedCustomer] = useState(null)
   const [cart, setCart] = useState([])
   const [discount, setDiscount] = useState(0)
@@ -16,9 +16,41 @@ export default function NewOrder() {
   const [paymentType, setPaymentType] = useState('Paid')
   const [paidAmount, setPaidAmount] = useState(0)
   const [paymentMethod, setPaymentMethod] = useState('Cash')
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
-    // restore unfinished cart if needed
+    let cancelled = false
+
+    async function loadOptions() {
+      try {
+        setLoading(true)
+        setLoadError('')
+        const [customerData, productData] = await Promise.all([
+          getCustomers(),
+          apiRequest('/products'),
+        ])
+
+        if (cancelled) return
+
+        setCustomers(Array.isArray(customerData) ? customerData : [])
+        setProducts((Array.isArray(productData) ? productData : [])
+          .filter((product) => product.status !== false)
+          .map((product) => ({
+            id: Number(product.id),
+            name: product.name || '',
+            price: Number(product.sale_price ?? 0),
+            stock: Number(product.stock_quantity ?? 0),
+          })))
+      } catch (error) {
+        if (!cancelled) setLoadError(error.message || 'Failed to load order options')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadOptions()
+    return () => { cancelled = true }
   }, [])
 
   function addToCart(p) {
@@ -53,80 +85,41 @@ export default function NewOrder() {
     )
   }
 
-  function saveOrder() {
+  async function saveOrder() {
     if (!selectedCustomer) return alert('Select customer')
     if (cart.length === 0) return alert('Add at least one product')
-    // validate stock again
-    for (const c of cart) {
-      const prod = products.find((p) => p.id === c.id)
-      if (!prod) return alert('Product not found')
-      if (c.qty > Number(prod.stock || 0)) return alert('Insufficient stock for ' + prod.name)
-    }
-    const orders = getData('purifly_orders') || []
-    const id = 'ORD-' + (1026 + orders.length)
-    const sub = subtotal(cart)
-    let discountValue = 0
-    if (discountType === 'percent') {
-      discountValue = Math.min(sub, (sub * Number(discount || 0)) / 100)
-    } else {
-      discountValue = Math.min(sub, Number(discount || 0))
-    }
-    const total = sub - discountValue
 
-    // determine paid/remaining based on paymentType
-    let paid = 0
-    if (paymentType === 'Paid') paid = total
-    else if (paymentType === 'Partial') paid = Math.min(Number(paidAmount || 0), total)
-    else paid = 0
-    const remaining = Math.max(0, total - paid)
-    const order = {
-      id,
-      customerId: selectedCustomer.id,
-      customerName: selectedCustomer.shopName,
-      products: cart.map((c) => ({ id: c.id, name: c.name, price: c.price, qty: c.qty })),
-      subtotal: sub,
-      discount: discountValue,
-      discountRaw: discount,
-      discountType,
-      total,
-      paidAmount: paid,
-      remainingAmount: remaining,
-      paymentStatus: remaining === 0 ? 'Paid' : paid > 0 ? 'Partial' : 'Credit',
-      date: new Date().toISOString(),
-      status: 'Pending'
-    }
-    const next = [order, ...orders]
-    setData('purifly_orders', next)
-    // record payment if any
-    if (paid > 0) {
-      try {
-        addPayment({ orderId: id, customerId: selectedCustomer.id, amount: paid, method: paymentMethod, note: 'Order payment ' + id })
-      } catch (e) {
-        console.error('Payment save failed', e)
+    for (const item of cart) {
+      const product = products.find((p) => p.id === item.id)
+      if (!product) return alert('Product not found')
+      if (item.qty > Number(product.stock || 0)) {
+        return alert('Insufficient stock for ' + product.name)
       }
     }
-    // update customer outstanding balance (increase by remaining)
-    const allCustomers = getData('purifly_customers') || []
-    const cust = allCustomers.find((c) => c.id === selectedCustomer.id)
-    if (cust) {
-      const prevBal = Number(cust.balance || cust.openingBalance || 0)
-      cust.balance = prevBal + remaining
-      const updated = allCustomers.map((c) => (c.id === cust.id ? cust : c))
-      setData('purifly_customers', updated)
-    }
-    // deduct stock and create inventory movements
-    const user = getData('purifly_user') || { name: 'Sales' }
+
+    const sub = subtotal(cart)
+    const discountValue = discountType === 'percent'
+      ? Math.min(sub, (sub * Number(discount || 0)) / 100)
+      : Math.min(sub, Number(discount || 0))
+
     try {
-      cart.forEach((c) => {
-        adjustProductStock({ productId: c.id, qtyChange: -c.qty, type: 'Stock Out', reason: 'Order ' + id, user: user.name })
+      await apiRequest('/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          customer_id: Number(selectedCustomer.id),
+          items: cart.map((item) => ({
+            product_id: Number(item.id),
+            quantity: Number(item.qty),
+          })),
+          discount: discountValue,
+        }),
       })
-    } catch (e) {
-      alert(e.message)
-      return
+
+      alert('Order saved')
+      window.location.href = '/orders'
+    } catch (error) {
+      alert(error.message || 'Failed to save order')
     }
-    alert('Order saved')
-    // redirect to orders
-    window.location.href = '/orders'
   }
 
   const sub = subtotal(cart)
@@ -134,13 +127,33 @@ export default function NewOrder() {
   const computedDiscount = discountType === 'percent' ? Math.min(sub, (sub * Number(discount || 0)) / 100) : Math.min(sub, Number(discount || 0))
   const grandTotal = sub - computedDiscount
 
+  if (loading) return <div>Loading...</div>
+  if (loadError) return <div className="text-red-500">{loadError}</div>
+  if (!customers.length) return <div>No customers found</div>
+  if (!products.length) return <div>No products found</div>
+
   return (
     <div>
       <div className="bg-white p-3 rounded shadow mb-3">
         <div className="text-sm font-semibold mb-2">Select Customer</div>
-        <select className="w-full p-2 border rounded" onChange={(e) => setSelectedCustomer(customers.find((c) => c.id === e.target.value))}>
+        <select
+          className="w-full p-2 border rounded"
+          value={selectedCustomer ? String(selectedCustomer.id) : ''}
+          onChange={(event) => {
+            const id = Number(event.target.value)
+            setSelectedCustomer(customers.find((customer) => Number(customer.id) === id) || null)
+          }}
+        >
           <option value="">-- Select --</option>
-          {customers.map((c) => <option key={c.id} value={c.id}>{c.shopName} - {c.mobile}</option>)}
+          {customers.map((customer) => {
+            const name = customer.shop_name || customer.name || 'Customer'
+            const phone = customer.phone || ''
+            return (
+              <option key={customer.id} value={customer.id}>
+                {name}{phone ? ` - ${phone}` : ''}
+              </option>
+            )
+          })}
         </select>
       </div>
 
