@@ -1,5 +1,5 @@
 import React, { createContext, useEffect, useState } from 'react'
-import { login as apiLogin, logout as apiLogout } from '../api/api'
+import { login as apiLogin, logout as apiLogout, getCurrentUser } from '../api/api'
 
 export const AuthContext = createContext()
 
@@ -20,6 +20,35 @@ export function AuthProvider({ children }) {
       localStorage.removeItem('auth_user')
     }
   }, [user])
+
+  useEffect(() => {
+    function handleExpired() {
+      setUser(null)
+    }
+
+    window.addEventListener('auth:expired', handleExpired)
+
+    async function restoreSession() {
+      const token = localStorage.getItem('auth_token')
+      if (!token) {
+        setUser(null)
+        return
+      }
+
+      try {
+        const validUser = await getCurrentUser()
+        setUser(validUser)
+      } catch (error) {
+        if (!error.message?.includes('401') && !error.message?.includes('Unauthenticated')) {
+          console.error('Unable to restore authentication:', error)
+        }
+      }
+    }
+
+    restoreSession()
+
+    return () => window.removeEventListener('auth:expired', handleExpired)
+  }, [])
 
   async function login({ email, password }) {
     try {

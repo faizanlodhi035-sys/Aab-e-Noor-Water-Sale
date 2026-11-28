@@ -54,6 +54,10 @@ class AuthController extends Controller
         $user = $request->user();
 
         if ($user) {
+            $currentToken = $request->user()->currentAccessToken();
+            if ($currentToken && method_exists($currentToken, 'delete')) {
+                $currentToken->delete();
+            }
             $user->tokens()->delete();
         }
 

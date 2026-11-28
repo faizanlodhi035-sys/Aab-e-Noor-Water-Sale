@@ -48,6 +48,12 @@ export async function apiRequest(endpoint, options = {}) {
     }
 
     if (!response.ok) {
+        if (response.status === 401) {
+            localStorage.removeItem('auth_token');
+            localStorage.removeItem('auth_user');
+            window.dispatchEvent(new CustomEvent('auth:expired'));
+        }
+
         throw new Error(
             data.message || data.error || `API request failed (${response.status})`
         );
@@ -91,4 +97,13 @@ export async function logout() {
 
 export async function getCustomers() {
     return await apiRequest('/customers');
+}
+
+export async function getCurrentUser() {
+    const data = await apiRequest('/user');
+    if (data.success && data.data) {
+        localStorage.setItem('auth_user', JSON.stringify(data.data));
+        return data.data;
+    }
+    throw new Error(data.message || 'Unable to validate session');
 }
